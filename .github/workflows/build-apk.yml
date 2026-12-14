@@ -4,59 +4,104 @@ name: Build MUKHERJEE 369 BACCARAT APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-
-permissions:
-  contents: read
+    branches:
+      - main
+      - master
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Extract Android project ZIP
+      - name: Locate Android Project ZIP
+        id: locate
+        shell: bash
         run: |
-          unzip -q MUKHERJEE_369_BACCARAT_ANDROID_GITHUB_SOURCE_V5.zip -d extracted
-          test -f extracted/MUKHERJEE_369_BACCARAT_ANDROID/app/build.gradle.kts
+          set -euo pipefail
 
-      - name: Fix Java and Kotlin JVM targets
+          ZIP_FILE=$(find . -type f \
+            -iname 'MUKHERJEE_369_BACCARAT_ANDROID_GITHUB_SOURCE_V5.zip' \
+            -print -quit)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Android project ZIP not found!"
+            echo "Repository files:"
+            find . -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+
+          echo "Found ZIP: $ZIP_FILE"
+          echo "zip_file=$ZIP_FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Extract Android Project ZIP
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("extracted/MUKHERJEE_369_BACCARAT_ANDROID/app/build.gradle.kts")
-          s = p.read_text()
-          s = s.replace(
-              '    buildFeatures { compose = true }',
-              '''    compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-              buildFeatures { compose = true }'''
-          )
-          p.write_text(s)
-          PY
+          mkdir -p extracted
+          unzip -o "${{ steps.locate.outputs.zip_file }}" -d extracted
+
+      - name: Locate Gradle Project
+        id: project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          GRADLE_FILE=$(find extracted -type f \
+            -name gradlew -print -quit)
+
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "ERROR: gradlew not found in extracted project."
+            find extracted -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+
+          echo "Project directory: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Build Android APK
+        working-directory: .
         run: |
-          gradle -p extracted/MUKHERJEE_369_BACCARAT_ANDROID assembleDebug
+          chmod +x "${{ steps.project.outputs.project_dir }}/gradlew"
+
+          cd "${{ steps.project.outputs.project_dir }}"
+
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Collect APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p apk-output
+
+          find extracted -type f \
+            -path '*/build/outputs/apk/debug/*.apk' \
+            -exec cp {} apk-output/ \;
+
+          if ! find apk-output -type f -name '*.apk' | grep -q .; then
+            echo "ERROR: APK was not generated."
+            exit 1
+          fi
+
+          ls -lh apk-output/
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: mukherjee-369-baccarat-debug-apk
-          path: extracted/MUKHERJEE_369_BACCARAT_ANDROID/app/build/outputs/apk/debug/app-debug.apk
+          name: MUKHERJEE-369-BACCARAT-APK
+          path: apk-output/*.apk
+          if-no-files-found: error
+          retention-days: 14
           
