@@ -1,12 +1,11 @@
 
-name: Build MUKHERJEE 369 BACCARAT APK
+name: MUKHERJEE 369 BACCARAT APK BUILD
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-      - master
 
 jobs:
   build:
@@ -22,27 +21,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Locate Android Project ZIP
         id: locate
         shell: bash
         run: |
           set -euo pipefail
 
-          ZIP_FILE=$(find . -type f \
-            -iname 'MUKHERJEE_369_BACCARAT_ANDROID_GITHUB_SOURCE_V5.zip' \
+          ZIP_FILE=$(find . -path './.git' -prune -o \
+            -type f \
+            -iname 'MUKHERJEE_369_BACCARAT_ANDROID_GITHUB_SOURCE_V8.zip' \
             -print -quit)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: Android project ZIP not found!"
-            echo "Repository files:"
-            find . -maxdepth 4 -type f | head -100
+            echo "ERROR: V8 ZIP file not found!"
             exit 1
           fi
 
-          echo "Found ZIP: $ZIP_FILE"
+          echo "Found: $ZIP_FILE"
           echo "zip_file=$ZIP_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Extract Android Project ZIP
@@ -60,48 +55,25 @@ jobs:
             -name gradlew -print -quit)
 
           if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: gradlew not found in extracted project."
-            find extracted -maxdepth 4 -type f | head -100
+            echo "ERROR: gradlew not found in V8 ZIP!"
+            find extracted -maxdepth 5 -type f | head -100
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
-
-          echo "Project directory: $PROJECT_DIR"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Build Android APK
-        working-directory: .
         run: |
-          chmod +x "${{ steps.project.outputs.project_dir }}/gradlew"
-
           cd "${{ steps.project.outputs.project_dir }}"
-
+          chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
-
-      - name: Collect APK
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p apk-output
-
-          find extracted -type f \
-            -path '*/build/outputs/apk/debug/*.apk' \
-            -exec cp {} apk-output/ \;
-
-          if ! find apk-output -type f -name '*.apk' | grep -q .; then
-            echo "ERROR: APK was not generated."
-            exit 1
-          fi
-
-          ls -lh apk-output/
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MUKHERJEE-369-BACCARAT-APK
-          path: apk-output/*.apk
+          path: extracted/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
           
