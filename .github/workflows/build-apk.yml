@@ -4,8 +4,7 @@ name: Build MUKHERJEE 369 BACCARAT APK
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
@@ -29,31 +28,19 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Find Android project
+      - name: Extract Android project ZIP
         run: |
-          PROJECT_DIR="$(dirname "$(find . -type f -name settings.gradle.kts -not -path '*/.gradle/*' -print -quit)")"
-          if [ -z "$PROJECT_DIR" ] || [ "$PROJECT_DIR" = "." ]; then
-            if [ -f settings.gradle.kts ]; then
-              PROJECT_DIR="."
-            else
-              echo "Android project not found."
-              find . -maxdepth 4 -type f | head -100
-              exit 1
-            fi
-          fi
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found Android project: $PROJECT_DIR"
+          unzip -q MUKHERJEE_369_BACCARAT_ANDROID_GITHUB_SOURCE_V5.zip -d extracted
+          ls -la extracted
+          test -f extracted/MUKHERJEE_369_BACCARAT_ANDROID/settings.gradle.kts
 
       - name: Build Android APK
         run: |
-          gradle -p "$PROJECT_DIR" assembleDebug
-          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          gradle -p extracted/MUKHERJEE_369_BACCARAT_ANDROID assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: mukherjee-369-baccarat-debug-apk
-          path: ${{ env.APK_PATH }}
+          path: extracted/MUKHERJEE_369_BACCARAT_ANDROID/app/build/outputs/apk/debug/app-debug.apk
           
